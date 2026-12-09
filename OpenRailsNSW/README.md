@@ -22,6 +22,21 @@ The Android client is a native Kotlin app built with Android Views and MapLibre 
 
 From a terminal, build a debug APK with `./gradlew :app:assembleDebug` (Windows: `gradlew.bat :app:assembleDebug`). The APK is written to `app/build/outputs/apk/debug/`.
 
+## Automated Android releases
+
+The **Android release** GitHub Actions workflow publishes a signed APK to GitHub Releases after every commit to `main`. It can also be started manually from the Actions tab with **Run workflow**.
+
+Before the first release, configure these repository Actions secrets using a persistent Android signing keystore:
+
+- `ANDROID_KEYSTORE_BASE64`: the keystore file encoded as base64.
+- `ANDROID_KEYSTORE_PASSWORD`: the keystore password.
+- `ANDROID_KEY_ALIAS`: the signing key alias.
+- `ANDROID_KEY_PASSWORD`: the signing key password.
+
+Keep the keystore and passwords safe; every future APK must use the same signing key to install as an update over a prior release. The first signed release cannot update an existing debug-signed APK, so uninstall the debug build before installing that release. Each automated release gets a higher Android version code and a unique GitHub release tag.
+
+For example, create a signing key with `keytool -genkeypair -v -keystore android-release-key.jks -alias android-release -keyalg RSA -keysize 2048 -validity 10000`, then encode the keystore for the `ANDROID_KEYSTORE_BASE64` secret with `base64 -w 0 android-release-key.jks`. Add all four values under the repository's **Settings → Secrets and variables → Actions**. Do not commit the keystore or passwords.
+
 The app's default API server is the project website. If that server is not reachable from your device (for example, it is only available on a private network), open the gear menu in the app and enter another OpenRailsNSW server URL. The server must use HTTPS and expose `/api/vehicles`.
 
 To set a server for local builds instead, add this property to the Android project's existing `local.properties` file without removing its `sdk.dir` entry:
