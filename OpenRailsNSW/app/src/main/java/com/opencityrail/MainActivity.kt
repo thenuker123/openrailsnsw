@@ -8,8 +8,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
@@ -21,6 +19,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,8 +56,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
@@ -62,34 +68,28 @@ class MainActivity : Activity() {
     private lateinit var searchInput: EditText
     private lateinit var panelToggle: TextView
     private lateinit var apiClient: OpenRailsApiClient
-    private lateinit var worker: ExecutorService
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val preferences by lazy { getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE) }
     private var mapLibreMap: MapLibreMap? = null
     private var trainSource: GeoJsonSource? = null
     private var mapReady = false
     private var screenActive = false
-    private var requestInFlight = false
     private var refreshPending = false
     private var panelExpanded = true
+    private var refreshJob: Job? = null
+    private var pollingJob: Job? = null
     private var latestVehicles: List<TrackedVehicle> = emptyList()
-
-    private val refreshRunnable = object : Runnable {
-        override fun run() {
-            if (screenActive && mapReady) refreshVehicles()
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(11, 17, 25)
         window.navigationBarColor = Color.rgb(11, 17, 25)
 
-        apiClient = OpenRailsApiClient()
-        worker = Executors.newSingleThreadExecutor()
-
         val mapHttpClient = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
                     .header("User-Agent", "OpenRailsNSW-Android/0.2.0")
@@ -98,6 +98,7 @@ class MainActivity : Activity() {
             }
             .build()
         HttpRequestUtil.setOkHttpClient(mapHttpClient)
+        apiClient = OpenRailsApiClient(mapHttpClient)
 
         MapLibre.getInstance(this)
         buildScreen(savedInstanceState)
@@ -134,7 +135,7 @@ class MainActivity : Activity() {
         statusText.setPadding(0, dp(4), 0, 0)
         titleColumn.addView(statusText)
         topRow.addView(titleColumn)
-        topRow.addView(actionButton("↻", "Refresh train positions") { refreshVehicles() })
+        topRow.addView(actionButton("↻", "Refresh train positions") { requestRefresh() })
         topRow.addView(actionButton("⚙", "Configure data server") { showServerSettings() })
         topPanel.addView(topRow)
 
@@ -288,7 +289,7 @@ class MainActivity : Activity() {
                 mapReady = true
                 statusText.text = "Map ready · loading live train positions"
                 installTrainTapListener(map)
-                if (screenActive) refreshVehicles()
+                if (screenActive) startPolling()
             }
         }
     }
@@ -309,22 +310,22 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun refreshVehicles() {
-        if (requestInFlight) {
+    private fun requestRefresh() {
+        if (!screenActive || !mapReady) return
+        if (refreshJob?.isActive == true) {
             refreshPending = true
             return
         }
-        if (!screenActive || !mapReady) return
-        requestInFlight = true
-        statusText.text = "Updating live train positions…"
-        val baseUrl = preferences.getString(API_BASE_URL_KEY, BuildConfig.OPENRAILS_API_BASE_URL)
-            ?: BuildConfig.OPENRAILS_API_BASE_URL
 
-        worker.execute {
-            try {
-                val feed = apiClient.fetchVehicles(baseUrl)
-                mainHandler.post {
-                    if (isFinishing || isDestroyed) return@post
+        refreshJob = activityScope.launch {
+            do {
+                refreshPending = false
+                statusText.text = "Updating live train positions…"
+                val baseUrl = preferences.getString(API_BASE_URL_KEY, BuildConfig.OPENRAILS_API_BASE_URL)
+                    ?: BuildConfig.OPENRAILS_API_BASE_URL
+                try {
+                    val feed = apiClient.fetchVehicles(baseUrl)
+                    if (!screenActive || isFinishing || isDestroyed) return@launch
                     latestVehicles = feed.vehicles
                     trainSource?.setGeoJson(toFeatureCollectionJson(feed.vehicles))
                     val time = feed.updatedAt?.substringAfter('T')?.take(8)
@@ -340,37 +341,31 @@ class MainActivity : Activity() {
                     }
                     countText.text = "${feed.vehicles.size} ${if (feed.vehicles.size == 1) "train" else "trains"}"
                     renderVehicleList()
-                    finishRefresh()
-                }
-            } catch (exception: Exception) {
-                mainHandler.post {
-                    if (isFinishing || isDestroyed) return@post
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    if (!screenActive || isFinishing || isDestroyed) return@launch
                     val error = exception.message ?: "Check your connection and server address."
                     statusText.text = "Unable to load trains · $error"
                     if (latestVehicles.isEmpty()) {
                         countText.text = "No train positions"
                         renderEmptyMessage("Could not load live data. Tap ↻ to retry or ⚙ to change the server.")
                     }
-                    finishRefresh()
                 }
             }
+            while (refreshPending && screenActive)
         }
     }
 
-    private fun finishRefresh() {
-        requestInFlight = false
-        if (refreshPending && screenActive) {
-            refreshPending = false
-            refreshVehicles()
-        } else {
-            refreshPending = false
-            scheduleNextRefresh()
+    private fun startPolling() {
+        if (!screenActive || !mapReady || pollingJob?.isActive == true) return
+        pollingJob = activityScope.launch {
+            while (isActive) {
+                requestRefresh()
+                refreshJob?.join()
+                delay(REFRESH_INTERVAL_MS)
+            }
         }
-    }
-
-    private fun scheduleNextRefresh() {
-        mainHandler.removeCallbacks(refreshRunnable)
-        if (screenActive) mainHandler.postDelayed(refreshRunnable, REFRESH_INTERVAL_MS)
     }
 
     private fun renderVehicleList() {
@@ -529,7 +524,7 @@ class MainActivity : Activity() {
                 preferences.edit().remove(API_BASE_URL_KEY).apply()
                 latestVehicles = emptyList()
                 renderVehicleList()
-                refreshVehicles()
+                requestRefresh()
             }
             .setNegativeButton("Cancel", null)
             .create()
@@ -545,7 +540,7 @@ class MainActivity : Activity() {
                 latestVehicles = emptyList()
                 renderVehicleList()
                 statusText.text = "Connecting to $url"
-                refreshVehicles()
+                requestRefresh()
                 dialog.dismiss()
             }
         }
@@ -623,15 +618,16 @@ class MainActivity : Activity() {
         super.onResume()
         mapView.onResume()
         screenActive = true
-        if (mapReady) {
-            mainHandler.removeCallbacks(refreshRunnable)
-            refreshVehicles()
-        }
+        if (mapReady) startPolling()
     }
 
     override fun onPause() {
         screenActive = false
-        mainHandler.removeCallbacks(refreshRunnable)
+        pollingJob?.cancel()
+        pollingJob = null
+        refreshJob?.cancel()
+        refreshJob = null
+        refreshPending = false
         mapView.onPause()
         super.onPause()
     }
@@ -652,8 +648,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        mainHandler.removeCallbacksAndMessages(null)
-        worker.shutdownNow()
+        activityScope.cancel()
         mapView.onDestroy()
         super.onDestroy()
     }

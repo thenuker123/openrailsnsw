@@ -9,6 +9,7 @@ The Android client is a native Kotlin app built with Android Views and MapLibre 
 - Native train list with search across run number, route, destination, stop, set and vehicle ID.
 - Tap a marker or list item to see service details and centre the map on that train.
 - Manual refresh, automatic refresh every 15 seconds, and a collapsible train list.
+- Retrofit and Moshi handle the vehicle API; coroutine polling is cancelled in the background and resumes with the map.
 - Configurable HTTPS API server, with no TfNSW credential embedded in the APK.
 - OpenStreetMap attribution is visible in the app.
 
