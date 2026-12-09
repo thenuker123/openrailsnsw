@@ -17,6 +17,17 @@ val apiBaseUrl = localProperties.getProperty(
 ).trim().trimEnd('/')
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
+val androidVersionCode = providers.environmentVariable("ANDROID_VERSION_CODE")
+    .orNull
+    ?.toIntOrNull()
+    ?: 1
+val androidVersionName = providers.environmentVariable("ANDROID_VERSION_NAME")
+    .orElse("0.2.0")
+    .get()
+val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
 
 android {
     namespace = "com.opencityrail"
@@ -26,10 +37,26 @@ android {
         applicationId = "com.opencityrail"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = androidVersionCode
+        versionName = androidVersionName
 
         buildConfigField("String", "OPENRAILS_API_BASE_URL", "\"$apiBaseUrl\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = releaseStoreFile?.let { file(it) }
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
