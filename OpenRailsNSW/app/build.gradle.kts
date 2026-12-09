@@ -5,15 +5,16 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Read the Transport for NSW key from the project's local.properties file.
-// That file is excluded from source control and must never be shared publicly.
 val localProperties = Properties().apply {
     val localFile = rootProject.file("local.properties")
     if (localFile.exists()) {
         localFile.inputStream().use { load(it) }
     }
 }
-val tfnswApiKey = localProperties.getProperty("TFNSW_API_KEY", "")
+val apiBaseUrl = localProperties.getProperty(
+    "OPENRAILS_API_BASE_URL",
+    "https://krsrv.tail416182.ts.net"
+).trim().trimEnd('/')
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
@@ -26,9 +27,9 @@ android {
         minSdk = 23
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
 
-        buildConfigField("String", "TFNSW_API_KEY", "\"$tfnswApiKey\"")
+        buildConfigField("String", "OPENRAILS_API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildFeatures {
@@ -47,6 +48,5 @@ android {
 
 dependencies {
     implementation("org.maplibre.gl:android-sdk:13.6.1")
-    implementation("org.mobilitydata:gtfs-realtime-bindings:0.0.8")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
