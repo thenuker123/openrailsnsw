@@ -11,7 +11,7 @@
 
 **An independent live Sydney rail network tracking project.**
 
-OpenRailsNSW is a web-based railway tracking platform that displays live Sydney Trains vehicle positions on an interactive map. 
+OpenRailsNSW is a railway tracking platform with a live web map and a native Android app for Sydney Trains vehicle positions.
 
 🌐 **Live website:** https://krsrv.tail416182.ts.net/
 
@@ -32,6 +32,7 @@ OpenRailsNSW is a web-based railway tracking platform that displays live Sydney 
 - Dark/light themes, accent colours and banner preferences saved per device
 - Settings page with bring-your-own AI provider and UX theme choices
 - Public API for accessing vehicle data, events and site statistics
+- Native Android app with a MapLibre map, searchable train list and service details ([Android setup](OpenRailsNSW/README.md))
 
 support? want to help? come to our discord: https://discord.gg/NsRDu8BF
 
@@ -92,8 +93,8 @@ See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 	- Using gpx tracks or similar, a line will be generated in areas where tracking might not be available(entering and exiting freight networks, this may be un reliable)
 - ❔️Add different map styles
 	- Add different map styles for osm.
-- ❌️Mobile app
-	-  the plans for a mobile app have been delayed, while we focus on the website. An app may be available in the future, contributions are welcome.
+- 🔶️Mobile app
+	- A native Android MVP is available in [`OpenRailsNSW/`](OpenRailsNSW/README.md); contributions and testing on real devices are welcome.
 - ❎️Train speeds
 	- train speeds will be added by tfnsw trackers, or using math between pings.
 - 🔶️Predicted times

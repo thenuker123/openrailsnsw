@@ -1,81 +1,46 @@
-# OpenRailsNSW — starter Android project
+# OpenRailsNSW Android
 
-This starter is the first working slice of the OpenRailsNSW Android app.
+The Android client is a native Kotlin app built with Android Views and MapLibre Native. It does not embed the website in a WebView and does not request phone location.
 
-- **App display name:** `OpenRailsNSW`
-- **Android application ID / Kotlin namespace:** `com.opencityrail` (using `opencityrail` as the package identifier)
+## Features
 
+- Interactive OpenStreetMap-based map with line-coloured, run-number train markers.
+- Live Sydney Trains positions loaded from the OpenRailsNSW `/api/vehicles` endpoint.
+- Native train list with search across run number, route, destination, stop, set and vehicle ID.
+- Tap a marker or list item to see service details and centre the map on that train.
+- Manual refresh, automatic refresh every 15 seconds, and a collapsible train list.
+- Configurable HTTPS API server, with no TfNSW credential embedded in the APK.
+- OpenStreetMap attribution is visible in the app.
 
-- OpenStreetMap as the base map (MapLibre Native)
-- Sydney Trains GTFS-Realtime vehicle positions from Transport for NSW
-- GTFS-Realtime Protocol Buffers decoding
-- Vehicle position markers updated every 15 seconds
-- Tap a train marker to view its published vehicle and trip identifiers
-- No phone-location permission is required
+**Application ID / Kotlin namespace:** `com.opencityrail`.
 
-## Important: start from an Android Studio project
+## Build and run
 
-This source pack intentionally does not replace the Gradle wrapper executable files. The easiest setup is:
+1. Install Android Studio with JDK 17 and Android SDK Platform 36.
+2. Open the `OpenRailsNSW` directory in Android Studio and allow Gradle sync to finish.
+3. Run the `app` configuration on an emulator or Android phone.
 
-1. Open Android Studio on Windows.
-2. Choose **New Project** → **Empty Views Activity**.
-3. Set the project name to `OpenRailsNSW`.
-4. Set the package name to `com.opencityrail`.
-5. Choose **Kotlin** and **Kotlin DSL**.
-6. Finish creating the project and let Android Studio complete its first Gradle sync.
-7. Close the project.
-8. Copy the contents of this starter folder into the new project folder, allowing the `app` folder and the root `.gradle.kts` files to be replaced.
-9. Keep the new project's `gradlew`, `gradlew.bat`, and `gradle/wrapper/gradle-wrapper.jar` files. The supplied `gradle-wrapper.properties` selects Gradle 8.13.
-10. Reopen the project in Android Studio and allow Gradle sync to finish.
+From a terminal, build a debug APK with `./gradlew :app:assembleDebug` (Windows: `gradlew.bat :app:assembleDebug`). The APK is written to `app/build/outputs/apk/debug/`.
 
-Use a recent Android Studio version with JDK 17 support and Android SDK Platform 36 installed. If Android Studio asks to install SDK 36 or build tools, accept the SDK installation.
+The app's default API server is the project website. If that server is not reachable from your device (for example, it is only available on a private network), open the gear menu in the app and enter another OpenRailsNSW server URL. The server must use HTTPS and expose `/api/vehicles`.
 
-## Add your Transport for NSW API key
+To set a server for local builds instead, add this property to the Android project's existing `local.properties` file without removing its `sdk.dir` entry:
 
-1. In the project root, open the existing `local.properties` file. Android Studio created it for your computer.
-2. Do **not** delete the existing `sdk.dir=...` line.
-3. Add a new line at the bottom:
+```properties
+OPENRAILS_API_BASE_URL=https://your-openrails-server.example
+```
 
-   ```properties
-   TFNSW_API_KEY=PASTE_YOUR_TFNSW_KEY_HERE
-   ```
+`local.properties` is excluded from version control. The API server must be reachable over the device's network. The app does not ship a TfNSW API key or make direct authenticated TfNSW requests.
 
-4. Save the file and sync the project again.
+## Map and data usage
 
-The Gradle build reads the key from `local.properties` and generates `BuildConfig.TFNSW_API_KEY`. The key is not stored in the Kotlin source files. This is a local development convenience, not a secure production secret store: a key embedded in an installed APK can be extracted. A public release should put the TfNSW request behind a small backend service or another approved key-management design.
+The Android app consumes the same enriched vehicle endpoint as the website; see the top-level [`API.md`](../API.md) for the response schema. Position and route details depend on the server's GTFS-Realtime and timetable feeds.
 
-Never commit or share `local.properties`.
+The base map uses OpenStreetMap's public raster tiles. Attribution remains visible in-app. Do not bulk-download or prefetch tiles; select a suitable tile provider or host tiles for a widely distributed release and follow its terms.
 
-## Run the app
+## Troubleshooting
 
-1. Connect an Android phone with USB debugging enabled, or start an Android emulator.
-2. Select the device in Android Studio.
-3. Press the green **Run** button.
-4. The map should open around Strathfield, Sydney.
-5. The top panel should change to `LIVE · N vehicles · updated HH:mm:ss` after the first successful feed request.
-6. Train positions should refresh about every 15 seconds. Tap a marker to inspect the feed identifiers.
-
-The first map view uses the standard OpenStreetMap raster tile service. Keep the visible `© OpenStreetMap contributors` credit in the app. The public OSM tile servers have a usage policy; do not bulk-download or prefetch tiles. For a widely distributed app, select a suitable tile provider or host your own tiles and follow its terms.
-
-## If something fails
-
-- **`TfNSW API key missing`**: check that `TFNSW_API_KEY=...` is in the project's root `local.properties` file.
-- **HTTP 401/403**: check that the key is valid and has access to the Sydney Trains vehicle-position feed.
-- **HTTP 429**: reduce request frequency and check the API's rate-limit policy.
-- **Map is blank**: check the Android Studio Logcat for MapLibre tile or network errors.
-- **No markers**: confirm the feed request succeeds and inspect the Logcat output.
-
-## Main files
-
-- `app/src/main/java/com/opencityrail/MainActivity.kt` — map UI, marker rendering and 15-second refresh loop.
-- `app/src/main/java/com/opencityrail/TfnswFeedClient.kt` — HTTP request and protobuf decoding.
-- `app/build.gradle.kts` — dependencies and local API-key configuration.
-- `app/src/main/AndroidManifest.xml` — internet permission and app entry point.
-
-## Next planned features
-
-1. OpenRailwayMap transparent overlays with a layer selector.
-2. Better train symbols and marker decluttering at low zoom levels.
-3. Service details, destination and next stops using GTFS static data / trip updates.
-4. Bus, ferry, light rail and Sydney Metro feeds.
-5. Search, favourites and vehicle-type filters.
+- **Cannot connect to server:** check device connectivity, open the gear menu, and verify the HTTPS server URL.
+- **HTTP error:** check that the server is online and `/api/vehicles` is available.
+- **No train markers:** confirm the endpoint returns vehicle positions and inspect Android Studio Logcat.
+- **Blank map:** check network access and MapLibre errors in Logcat.
