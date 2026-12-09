@@ -1,11 +1,16 @@
 package com.opencityrail
 
+import com.squareup.moshi.Json
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import org.json.JSONObject
 import java.io.IOException
-import java.util.concurrent.TimeUnit
+import retrofit2.Response
+import retrofit2.Retrofit
+import retrofit2.converter.moshi.MoshiConverterFactory
+import retrofit2.http.GET
+import retrofit2.http.Url
 
 data class TrackedVehicle(
     val id: String,
@@ -36,81 +41,85 @@ data class VehicleFeed(
     val vehicles: List<TrackedVehicle>
 )
 
-class OpenRailsApiClient(private val httpClient: OkHttpClient = defaultHttpClient()) {
-    fun fetchVehicles(baseUrl: String): VehicleFeed {
+class OpenRailsApiClient(httpClient: OkHttpClient = OkHttpClient()) {
+    private val service = Retrofit.Builder()
+        .baseUrl("https://localhost/")
+        .client(httpClient)
+        .addConverterFactory(
+            MoshiConverterFactory.create(
+                Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+            )
+        )
+        .build()
+        .create(OpenRailsApi::class.java)
+
+    suspend fun fetchVehicles(baseUrl: String): VehicleFeed {
+        val url = buildVehiclesUrl(baseUrl)
+        val response = service.getVehicles(url)
+        if (!response.isSuccessful) {
+            throw IOException("Server returned HTTP ${response.code()}")
+        }
+        val body = response.body()
+            ?: throw IOException("Server returned an empty response.")
+        return body.toVehicleFeed()
+    }
+
+    private fun buildVehiclesUrl(baseUrl: String): String {
         val base = baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
             ?: throw IllegalArgumentException("Enter a valid HTTPS server address.")
         if (!base.isHttps) {
             throw IllegalArgumentException("The server address must use HTTPS.")
         }
-
-        val url = base.newBuilder()
+        return base.newBuilder()
             .addPathSegments("api/vehicles")
             .build()
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/json")
-            .header("User-Agent", "OpenRailsNSW-Android/0.2.0")
-            .get()
-            .build()
-
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Server returned HTTP ${response.code}")
-            }
-            val body = response.body?.string()
-                ?: throw IOException("Server returned an empty response.")
-            return parseFeed(JSONObject(body))
-        }
+            .toString()
     }
 
-    private fun parseFeed(root: JSONObject): VehicleFeed {
-        val vehiclesJson = root.optJSONArray("vehicles")
-        val vehicles = ArrayList<TrackedVehicle>(vehiclesJson?.length() ?: 0)
-        if (vehiclesJson != null) {
-            for (index in 0 until vehiclesJson.length()) {
-                val item = vehiclesJson.optJSONObject(index) ?: continue
-                val latitude = item.optDoubleOrNull("latitude") ?: continue
-                val longitude = item.optDoubleOrNull("longitude") ?: continue
-                if (!latitude.isFinite() || !longitude.isFinite()) continue
-                if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) continue
-
-                val routeColor = normalizeColor(item.optStringOrEmpty("route_color")) ?: DEFAULT_ROUTE_COLOR
-                val textColor = normalizeColor(item.optStringOrEmpty("route_text_color"))
-                    ?: readableTextColor(routeColor)
-                vehicles += TrackedVehicle(
-                    id = item.optStringOrEmpty("id")
-                        .ifBlank { item.optStringOrEmpty("label") }
-                        .ifBlank { "Unknown vehicle ${index + 1}" },
-                    runNumber = item.optStringOrEmpty("run_number"),
-                    routeName = item.optStringOrEmpty("route_name")
-                        .ifBlank { item.optStringOrEmpty("route_id") }
-                        .ifBlank { "Train" },
-                    destination = item.optStringOrEmpty("destination")
-                        .ifBlank { "Destination unavailable" },
-                    stopName = item.optStringOrEmpty("stop_name")
-                        .ifBlank { item.optStringOrEmpty("stop_id") },
-                    setName = item.optStringOrEmpty("set_name"),
-                    vehicleClass = item.optStringOrEmpty("vehicle_category_id"),
-                    tripId = item.optStringOrEmpty("trip_id"),
-                    routeId = item.optStringOrEmpty("route_id"),
-                    latitude = latitude,
-                    longitude = longitude,
-                    speedMetresPerSecond = item.optDoubleOrNull("speed"),
-                    bearing = item.optDoubleOrNull("bearing"),
-                    ageSeconds = item.optIntOrNull("age_seconds"),
-                    routeColor = routeColor,
-                    textColor = textColor
-                )
+    private fun VehicleApiResponse.toVehicleFeed(): VehicleFeed {
+        val vehicles = vehicles.orEmpty().mapIndexedNotNull { index, item ->
+            val latitude = item.latitude ?: return@mapIndexedNotNull null
+            val longitude = item.longitude ?: return@mapIndexedNotNull null
+            if (!latitude.isFinite() || !longitude.isFinite()) return@mapIndexedNotNull null
+            if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
+                return@mapIndexedNotNull null
             }
+
+            val routeColor = normalizeColor(item.routeColor.orEmpty()) ?: DEFAULT_ROUTE_COLOR
+            val textColor = normalizeColor(item.routeTextColor.orEmpty())
+                ?: readableTextColor(routeColor)
+            TrackedVehicle(
+                id = item.id.clean()
+                    .ifBlank { item.label.clean() }
+                    .ifBlank { "Unknown vehicle ${index + 1}" },
+                runNumber = item.runNumber.clean(),
+                routeName = item.routeName.clean()
+                    .ifBlank { item.routeId.clean() }
+                    .ifBlank { "Train" },
+                destination = item.destination.clean().ifBlank { "Destination unavailable" },
+                stopName = item.stopName.clean().ifBlank { item.stopId.clean() },
+                setName = item.setName.clean(),
+                vehicleClass = item.vehicleClass.clean(),
+                tripId = item.tripId.clean(),
+                routeId = item.routeId.clean(),
+                latitude = latitude,
+                longitude = longitude,
+                speedMetresPerSecond = item.speed?.takeIf { it.isFinite() },
+                bearing = item.bearing?.takeIf { it.isFinite() },
+                ageSeconds = item.ageSeconds?.takeIf { it >= 0 },
+                routeColor = routeColor,
+                textColor = textColor
+            )
         }
         return VehicleFeed(
-            status = root.optStringOrEmpty("status").ifBlank { "unknown" },
-            message = root.optStringOrEmpty("message"),
-            updatedAt = root.optStringOrEmpty("updated_at").ifBlank { null },
+            status = status.clean().ifBlank { "unknown" },
+            message = message.clean(),
+            updatedAt = updatedAt.clean().ifBlank { null },
             vehicles = vehicles
         )
     }
+
+    private fun String?.clean(): String = this.orEmpty().trim()
 
     private fun normalizeColor(value: String): String? {
         val color = value.trim().removePrefix("#")
@@ -123,27 +132,40 @@ class OpenRailsApiClient(private val httpClient: OkHttpClient = defaultHttpClien
         return if (luminance > 0.62) "#101820" else "#FFFFFF"
     }
 
-    private fun JSONObject.optStringOrEmpty(name: String): String =
-        if (isNull(name)) "" else optString(name, "").trim()
-
-    private fun JSONObject.optDoubleOrNull(name: String): Double? {
-        if (isNull(name) || !has(name)) return null
-        val value = optDouble(name, Double.NaN)
-        return value.takeIf { it.isFinite() }
-    }
-
-    private fun JSONObject.optIntOrNull(name: String): Int? {
-        if (isNull(name) || !has(name)) return null
-        return optInt(name, -1).takeIf { it >= 0 }
-    }
-
     companion object {
         private const val DEFAULT_ROUTE_COLOR = "#71808E"
-
-        private fun defaultHttpClient() = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .callTimeout(20, TimeUnit.SECONDS)
-            .build()
     }
 }
+
+private interface OpenRailsApi {
+    @GET
+    suspend fun getVehicles(@Url url: String): Response<VehicleApiResponse>
+}
+
+private data class VehicleApiResponse(
+    val status: String? = null,
+    val message: String? = null,
+    @Json(name = "updated_at") val updatedAt: String? = null,
+    val vehicles: List<VehicleApiItem>? = null
+)
+
+private data class VehicleApiItem(
+    val id: String? = null,
+    val label: String? = null,
+    @Json(name = "run_number") val runNumber: String? = null,
+    @Json(name = "route_name") val routeName: String? = null,
+    @Json(name = "route_id") val routeId: String? = null,
+    val destination: String? = null,
+    @Json(name = "stop_name") val stopName: String? = null,
+    @Json(name = "stop_id") val stopId: String? = null,
+    @Json(name = "set_name") val setName: String? = null,
+    @Json(name = "vehicle_category_id") val vehicleClass: String? = null,
+    @Json(name = "trip_id") val tripId: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val speed: Double? = null,
+    val bearing: Double? = null,
+    @Json(name = "age_seconds") val ageSeconds: Int? = null,
+    @Json(name = "route_color") val routeColor: String? = null,
+    @Json(name = "route_text_color") val routeTextColor: String? = null
+)
