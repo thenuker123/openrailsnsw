@@ -7,7 +7,7 @@ on:
       - "OpenRailsNSW/**"
       - ".github/workflows/android-build.yml"
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "OpenRailsNSW/**"
       - ".github/workflows/android-build.yml"
