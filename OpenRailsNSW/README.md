@@ -27,7 +27,7 @@ From a terminal, build a debug APK with `./gradlew :app:assembleDebug` (Windows:
 
 The **Android release** GitHub Actions workflow publishes a signed APK to GitHub Releases after every commit to `main`. It can also be started manually from the Actions tab with **Run workflow**.
 
-Before the first release, configure these repository Actions secrets using a persistent Android signing keystore:
+To publish APKs that can update an existing installation, configure all four repository Actions secrets using one persistent Android signing keystore:
 
 - `ANDROID_KEYSTORE_BASE64`: the keystore file encoded as base64.
 - `ANDROID_KEYSTORE_PASSWORD`: the keystore password.
@@ -35,6 +35,8 @@ Before the first release, configure these repository Actions secrets using a per
 - `ANDROID_KEY_PASSWORD`: the signing key password.
 
 Keep the keystore and passwords safe; every future APK must use the same signing key to install as an update over a prior release. The first signed release cannot update an existing debug-signed APK, so uninstall the debug build before installing that release. Each automated release gets a higher Android version code and a unique GitHub release tag.
+
+If none of the signing secrets are configured, the workflow still creates a release with a debug-signed APK. This APK can be installed, but Android may require uninstalling an existing build before installing it. A partially configured set of signing secrets causes the workflow to fail rather than silently switching signatures. Manual runs support optional release notes.
 
 For example, create a signing key with `keytool -genkeypair -v -keystore android-release-key.jks -alias android-release -keyalg RSA -keysize 2048 -validity 10000`, then encode the keystore for the `ANDROID_KEYSTORE_BASE64` secret with `base64 -w 0 android-release-key.jks`. Add all four values under the repository's **Settings → Secrets and variables → Actions**. Do not commit the keystore or passwords.
 
