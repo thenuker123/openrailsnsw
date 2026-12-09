@@ -1,8 +1,8 @@
 package com.opencityrail
 
-import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -38,9 +38,9 @@ data class VehicleFeed(
 
 class OpenRailsApiClient(private val httpClient: OkHttpClient = defaultHttpClient()) {
     fun fetchVehicles(baseUrl: String): VehicleFeed {
-        val base = HttpUrl.parse(baseUrl.trim().trimEnd('/'))
+        val base = baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
             ?: throw IllegalArgumentException("Enter a valid HTTPS server address.")
-        if (base.scheme() != "https") {
+        if (!base.isHttps) {
             throw IllegalArgumentException("The server address must use HTTPS.")
         }
 
@@ -56,9 +56,9 @@ class OpenRailsApiClient(private val httpClient: OkHttpClient = defaultHttpClien
 
         httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("Server returned HTTP ${response.code()}")
+                throw IOException("Server returned HTTP ${response.code}")
             }
-            val body = response.body()?.string()
+            val body = response.body?.string()
                 ?: throw IOException("Server returned an empty response.")
             return parseFeed(JSONObject(body))
         }

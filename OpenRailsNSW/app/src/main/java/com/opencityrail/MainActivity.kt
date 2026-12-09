@@ -218,9 +218,9 @@ class MainActivity : Activity() {
         }
         listScroll.addView(
             vehicleList,
-            ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
         )
         bottomPanel.addView(
@@ -296,9 +296,9 @@ class MainActivity : Activity() {
     private fun installTrainTapListener(map: MapLibreMap) {
         map.addOnMapClickListener { latLng ->
             val point: PointF = map.projection.toScreenLocation(latLng)
-            val feature = map.queryRenderedFeatures(point, arrayOf(TRAIN_LAYER_ID))
+            val feature = map.queryRenderedFeatures(point, TRAIN_LAYER_ID)
                 .firstOrNull()
-            val vehicleId = feature?.properties()?.get("vehicle_id")?.asString
+            val vehicleId = feature?.getStringProperty("vehicle_id")
             val vehicle = latestVehicles.firstOrNull { it.id == vehicleId }
             if (vehicle == null) {
                 false
