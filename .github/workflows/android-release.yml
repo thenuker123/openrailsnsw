@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_notes:
+        description: Optional notes to include in the release
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -34,30 +39,57 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || \
-             [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error::Configure all four Android signing secrets before publishing Android releases."
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && \
+             [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-release-key.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/android-release-key.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_RELEASE_SIGNED=true" >> "$GITHUB_ENV"
+          elif [ -z "$ANDROID_KEYSTORE_BASE64" ] && [ -z "$ANDROID_KEYSTORE_PASSWORD" ] && \
+               [ -z "$ANDROID_KEY_ALIAS" ] && [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::warning::Signing secrets are not configured; publishing a debug-signed APK."
+            echo "ANDROID_RELEASE_SIGNED=false" >> "$GITHUB_ENV"
+          else
+            echo "::error::Configure all four Android signing secrets or leave all four unset."
             exit 1
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-release-key.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/android-release-key.jks" >> "$GITHUB_ENV"
-      - name: Build signed release APK
+      - name: Build Android APK
         working-directory: OpenRailsNSW
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease
+        run: |
+          if [ "$ANDROID_RELEASE_SIGNED" = "true" ]; then
+            ./gradlew :app:assembleRelease
+            echo "ANDROID_APK_PATH=$GITHUB_WORKSPACE/OpenRailsNSW/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          else
+            ./gradlew :app:assembleDebug
+            echo "ANDROID_APK_PATH=$GITHUB_WORKSPACE/OpenRailsNSW/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          fi
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          MANUAL_RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
-          apk_path="OpenRailsNSW/app/build/outputs/apk/release/app-release.apk"
           asset_path="OpenRailsNSW-${ANDROID_VERSION_NAME}.apk"
           tag="android-v${ANDROID_VERSION_NAME}"
-          cp "$apk_path" "$asset_path"
+          cp "$ANDROID_APK_PATH" "$asset_path"
+          {
+            echo "Android app version ${ANDROID_VERSION_NAME}"
+            echo "Commit: ${GITHUB_SHA}"
+            if [ "$ANDROID_RELEASE_SIGNED" = "true" ]; then
+              echo "APK is signed with the configured release keystore."
+            else
+              echo "APK is debug-signed. Uninstall any existing installation before installing this APK."
+              echo "Configure all Android signing secrets to publish update-compatible signed APKs."
+            fi
+            if [ -n "$MANUAL_RELEASE_NOTES" ]; then
+              echo
+              echo "$MANUAL_RELEASE_NOTES"
+            fi
+          } > release-notes.md
           gh release create "$tag" "$asset_path" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "OpenRailsNSW Android ${ANDROID_VERSION_NAME}" \
-            --generate-notes
+            --notes-file release-notes.md
