@@ -355,7 +355,7 @@ class MainActivity : Activity() {
                 LineLayer(FREIGHT_ROUTE_LAYER_ID, FREIGHT_ROUTE_SOURCE_ID).withProperties(
                     lineColor("#FF9F43"),
                     lineWidth(3f),
-                    lineDasharray(2f, 2f)
+                    lineDasharray(arrayOf(2f, 2f))
                 )
             )
             style.addLayer(
@@ -829,7 +829,7 @@ class MainActivity : Activity() {
                     }.joinToString(", ").ifBlank { "Unavailable" })
                     if (amenities.length() > 0) {
                         append("\nAmenities: ")
-                        append((0 until amenities.length()).joinToString(", ") { key ->
+                        append(amenities.keys().asSequence().joinToString(", ") { key ->
                             "$key: ${amenities.opt(key)}"
                         })
                     }
