@@ -9,6 +9,10 @@ The Android client is a native Kotlin app built with Android Views and MapLibre 
 - Native train list with search across run number, route, destination, stop, set and vehicle ID.
 - Tap a marker or list item to see service details and centre the map on that train.
 - Manual refresh, automatic refresh every 15 seconds, and a collapsible train list.
+- OSM Standard, Light, Dark and Railway infrastructure map styles, with toggleable depot, freight route, crossing, station and railfan-spot layers.
+- Freight filtering, speed and stale-timeout details, estimated station/depot passes, and a seven-day train-history playback slider.
+- Long-press to submit a community railfan viewpoint; tap stations for arrivals, accessibility, amenities and trackwork alerts.
+- Favourite-set banner and optional local notifications while the app is active; opt-in token sync for favourites, bookmarks, spots and theme settings.
 - Retrofit and Moshi handle the vehicle API; coroutine polling is cancelled in the background and resumes with the map.
 - Configurable HTTPS API server, with no TfNSW credential embedded in the APK.
 - OpenStreetMap attribution is visible in the app.
@@ -53,6 +57,8 @@ OPENRAILS_API_BASE_URL=https://your-openrails-server.example
 ## Map and data usage
 
 The Android app consumes the same enriched vehicle endpoint as the website; see the top-level [`API.md`](../API.md) for the response schema. Position and route details depend on the server's GTFS-Realtime and timetable feeds.
+
+The app also uses `/api/corridors`, `/api/stations`, `/api/history/train/<run>`, `/api/spots` and `/api/sync`. Deploy the updated Flask backend to enable these features. Crossing markers require an operator-supplied GeoJSON inventory; the sample depot polygons and freight route are approximate. Favourite notifications are local and only evaluated while the app is active.
 
 The base map uses OpenStreetMap's public raster tiles. Attribution remains visible in-app. Do not bulk-download or prefetch tiles; select a suitable tile provider or host tiles for a widely distributed release and follow its terms.
 
