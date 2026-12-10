@@ -97,10 +97,10 @@ class MainActivity : Activity() {
                 chain.proceed(request)
             }
             .build()
+        MapLibre.getInstance(this)
         HttpRequestUtil.setOkHttpClient(mapHttpClient)
         apiClient = OpenRailsApiClient(mapHttpClient)
 
-        MapLibre.getInstance(this)
         buildScreen(savedInstanceState)
     }
 
