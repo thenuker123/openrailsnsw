@@ -35,7 +35,7 @@ android {
 
     defaultConfig {
         applicationId = "com.opencityrail"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 35
         versionCode = androidVersionCode
         versionName = androidVersionName
@@ -76,7 +76,7 @@ android {
 }
 
 dependencies {
-    implementation("io.appwrite:sdk-for-android:32.0.0")
+    implementation("io.appwrite:sdk-for-android:25.2.0")
     implementation("org.maplibre.gl:android-sdk:13.6.1")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-moshi:2.11.0")

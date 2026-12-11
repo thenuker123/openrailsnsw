@@ -18,7 +18,7 @@ The Android client is a native Kotlin app built with Android Views and MapLibre 
 
 ## Build and run
 
-1. Install Android Studio with JDK 17 and Android SDK Platform 36. The Appwrite SDK requires Android 7.0 (API 24) or later.
+1. Install Android Studio with JDK 17 and Android SDK Platform 36. The app supports Android 6.0 (API 23) and later.
 2. Open the `OpenRailsNSW` directory in Android Studio and allow Gradle sync to finish.
 3. Run the `app` configuration on an emulator or Android phone.
 
