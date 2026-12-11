@@ -11,13 +11,14 @@ The Android client is a native Kotlin app built with Android Views and MapLibre 
 - Manual refresh, automatic refresh every 15 seconds, and a collapsible train list.
 - Retrofit and Moshi handle the vehicle API; coroutine polling is cancelled in the background and resumes with the map.
 - Configurable HTTPS API server, with no TfNSW credential embedded in the APK.
+- Appwrite Android SDK configured for the `nswrailmap` project, with a **Check Appwrite connection** ping in the data-server settings.
 - OpenStreetMap attribution is visible in the app.
 
 **Application ID / Kotlin namespace:** `com.opencityrail`.
 
 ## Build and run
 
-1. Install Android Studio with JDK 17 and Android SDK Platform 36.
+1. Install Android Studio with JDK 17 and Android SDK Platform 36. The Appwrite SDK requires Android 7.0 (API 24) or later.
 2. Open the `OpenRailsNSW` directory in Android Studio and allow Gradle sync to finish.
 3. Run the `app` configuration on an emulator or Android phone.
 
@@ -49,6 +50,8 @@ OPENRAILS_API_BASE_URL=https://your-openrails-server.example
 ```
 
 `local.properties` is excluded from version control. The API server must be reachable over the device's network. The app does not ship a TfNSW API key or make direct authenticated TfNSW requests.
+
+The Appwrite SDK is configured with project ID `6b1a06aa003b04076aa5` and endpoint `https://syd.cloud.appwrite.io/v1`. Register the Android platform with package name `com.opencityrail` in the Appwrite Console. Open the gear menu and tap **Check Appwrite connection** to call `Client.ping()` and verify the configured project is reachable.
 
 ## Map and data usage
 
