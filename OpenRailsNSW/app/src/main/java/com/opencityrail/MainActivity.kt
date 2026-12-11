@@ -27,6 +27,7 @@ import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.ScrollView
 import android.widget.TextView
+import io.appwrite.Client
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +94,7 @@ class MainActivity : Activity() {
     private lateinit var favoriteBanner: TextView
     private lateinit var freightToggle: TextView
     private lateinit var apiClient: OpenRailsApiClient
+    private lateinit var appwriteClient: Client
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val preferences by lazy { getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE) }
@@ -140,6 +142,9 @@ class MainActivity : Activity() {
         MapLibre.getInstance(this)
         HttpRequestUtil.setOkHttpClient(mapHttpClient)
         apiClient = OpenRailsApiClient(mapHttpClient)
+        appwriteClient = Client(this)
+            .setEndpoint(BuildConfig.APPWRITE_ENDPOINT)
+            .setProject(BuildConfig.APPWRITE_PROJECT_ID)
 
         buildScreen(savedInstanceState)
     }
@@ -1186,6 +1191,18 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = roundedBackground(INPUT, 10, PANEL_BORDER)
         }
+        val appwritePing = actionButton(
+            "Check Appwrite connection",
+            "Ping the configured Appwrite project"
+        ) {
+            checkAppwriteConnection()
+        }.apply {
+            text = "Check Appwrite connection"
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+            ).apply { topMargin = dp(8) }
+        }
         val favoritesButton = actionButton("Choose favourite sets", "Choose favourite train sets") {
             showFavoriteSetPicker()
         }.apply {
@@ -1237,6 +1254,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(serverInput)
+            addView(appwritePing)
             addView(favoritesButton)
             addView(notifications)
             addView(label("Cloud sync token", 12f, TEXT_MUTED, true).apply {
@@ -1312,6 +1330,25 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun checkAppwriteConnection() {
+        activityScope.launch {
+            try {
+                appwriteClient.ping()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Appwrite connected")
+                    .setMessage("Successfully reached the configured Appwrite project.")
+                    .setPositiveButton("OK", null)
+                    .show()
+            } catch (exception: Exception) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Appwrite connection failed")
+                    .setMessage(exception.message ?: "The Appwrite ping request failed.")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
     }
 
     private fun showFavoriteSetPicker() {

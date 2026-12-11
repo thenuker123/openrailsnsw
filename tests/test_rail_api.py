@@ -37,6 +37,28 @@ class RailApiTests(unittest.TestCase):
         self.assertEqual(result["updated_at"], legacy["updated_at"])
         self.assertEqual(result["refresh_seconds"], backend.REFRESH_SECONDS)
 
+    def test_vehicle_source_errors_are_not_returned_to_clients(self):
+        with (
+            mock.patch.object(backend, "_last_fetch", 0),
+            mock.patch.object(backend, "API_KEY", "test-key"),
+            mock.patch.object(backend, "FEED_URL", ""),
+            mock.patch.object(backend, "TFNSW_PRIMARY_URLS", ("https://feed.example",)),
+            mock.patch.object(backend, "BACKUP_API_KEY", ""),
+            mock.patch.object(backend, "FALLBACK_TRACKER_URL", ""),
+            mock.patch.object(
+                backend,
+                "fetch_live_vehicles",
+                side_effect=RuntimeError("sensitive provider details"),
+            ),
+        ):
+            status = self.client.get("/api/status").get_json()
+            vehicles = self.client.get("/api/vehicles").get_json()
+
+        generic_message = "Vehicle data sources are temporarily unavailable."
+        self.assertEqual(status["message"], generic_message)
+        self.assertEqual(vehicles["message"], generic_message)
+        self.assertNotIn("sensitive provider details", status["message"])
+
     def test_fallback_normalizer_keeps_coordinate_and_vehicle_fields(self):
         vehicles = backend._normalise_fallback_vehicles({
             "trains": [{

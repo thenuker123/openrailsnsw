@@ -1284,7 +1284,6 @@ def get_vehicle_data(force=False):
             }
             return _last_result
 
-        failures = []
         vehicles = None
         active_source = None
         for url in dict.fromkeys(TFNSW_PRIMARY_URLS):
@@ -1296,29 +1295,29 @@ def get_vehicle_data(force=False):
                 )
                 active_source = "tfnsw-gtfs-rt:" + (urlparse(url).path.rsplit("/", 1)[-1] or "primary")
                 break
-            except Exception as exc:
-                failures.append(f"Primary {urlparse(url).path.rsplit('/', 1)[-1]}: {exc}")
+            except Exception:
+                pass
 
         if vehicles is None and BACKUP_API_KEY:
             try:
                 vehicles = _fetch_trip_planner_vehicles()
                 active_source = "tfnsw-trip-planner"
-            except Exception as exc:
-                failures.append(f"Trip Planner: {exc}")
+            except Exception:
+                pass
 
         if vehicles is None and FALLBACK_TRACKER_URL:
             try:
                 vehicles = _fetch_third_party_vehicles()
                 active_source = "third-party"
-            except Exception as exc:
-                failures.append(f"Third-party tracker: {exc}")
+            except Exception:
+                pass
 
         if vehicles is None:
             stale_vehicles = _enrich_vehicle_data([], int(time.time()))
             _last_result = {
                 "vehicles": stale_vehicles,
                 "status": "error",
-                "message": "All vehicle sources failed. " + " | ".join(failures),
+                "message": "Vehicle data sources are temporarily unavailable.",
                 "updated_at": datetime.now(timezone.utc).isoformat(),
                 "active_source": None,
             }

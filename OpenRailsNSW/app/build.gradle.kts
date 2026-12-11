@@ -41,6 +41,8 @@ android {
         versionName = androidVersionName
 
         buildConfigField("String", "OPENRAILS_API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "APPWRITE_PROJECT_ID", "\"6b1a06aa003b04076aa5\"")
+        buildConfigField("String", "APPWRITE_ENDPOINT", "\"https://syd.cloud.appwrite.io/v1\"")
     }
 
     signingConfigs {
@@ -74,6 +76,7 @@ android {
 }
 
 dependencies {
+    implementation("io.appwrite:sdk-for-android:25.2.0")
     implementation("org.maplibre.gl:android-sdk:13.6.1")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-moshi:2.11.0")
